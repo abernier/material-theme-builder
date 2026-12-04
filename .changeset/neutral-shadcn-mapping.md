@@ -1,5 +1,5 @@
 ---
-"material-theme-builder": major
+"material-theme-builder": minor
 ---
 
 Change the default shadcn mapping (`shadcn.css`, `registry-item.json`, `toShadcn()`, `toShadcnAliases()`, `toShadcnRegistryItem()`, `toTailwind({ shadcn: true })`) to a neutral one: surfaces and outlines for chrome, the primary only for what is on.
@@ -13,4 +13,4 @@ Change the default shadcn mapping (`shadcn.css`, `registry-item.json`, `toShadcn
 - `--sidebar-accent` / `--sidebar-accent-foreground`: `on-surface` at 12%, the M3 pressed state layer / `on-surface` (was `secondary-container` / `on-secondary-container`).
 - `--sidebar-foreground`: `on-surface-variant` (was `on-surface`).
 
-The state layers are emitted as `color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent)` in the aliases and as `oklch(... / 8%)` in `toShadcn()`. To keep the previous look, override those variables after importing `shadcn.css`.
+The state layers are emitted as `color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent)` in the aliases and as `oklch(... / 8%)` in `toShadcn()`. `accent` and `sidebar-accent` are now translucent: where one was used as a solid fill over other content, that content shows through. To keep the previous look, override those variables after importing `shadcn.css`.
