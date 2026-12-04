@@ -3,6 +3,16 @@ import { camelCase } from "lodash-es";
 import type { BuilderContext } from "./builder";
 
 /**
+ * One row of `SHADCN_MAPPING`: a shadcn variable, the M3 token behind it, and,
+ * for a state layer, the opacity that token is laid at.
+ */
+type ShadcnMappingRow = readonly [
+  cssVar: `--${string}`,
+  m3Token: string,
+  opacity?: number,
+];
+
+/**
  * shadcn CSS variable → M3 sys-color token mapping.
  *
  * The single source of truth for which M3 token backs which shadcn variable:
@@ -13,41 +23,57 @@ import type { BuilderContext } from "./builder";
  * Token names are kebab-case (the CSS spelling); the camelCase spelling the
  * scheme objects use is derived from them here, in one place.
  *
+ * A third element makes the row an M3 state layer rather than a role: the
+ * token, translucent at that opacity -- `0.08` for hover, `0.12` for pressed,
+ * as M3 specifies them. That is what `accent` is in shadcn: the background a
+ * ghost button or a menu item takes under the pointer, over whatever surface
+ * it sits on.
+ *
+ * Neutral by design: the primary is for what is on, so focus rings, hairlines
+ * and secondary buttons stay off it.
+ *
  * @see https://ui.shadcn.com/docs/theming#list-of-variables
+ * @see https://m3.material.io/foundations/interaction/states/state-layers
  */
 export const SHADCN_MAPPING = [
   ["--background", "surface"],
   ["--foreground", "on-surface"],
   ["--card", "surface-container-low"],
   ["--card-foreground", "on-surface"],
-  ["--popover", "surface-container-high"],
+  // Menus sit just above the page, not two steps up.
+  ["--popover", "surface-container-low"],
   ["--popover-foreground", "on-surface"],
   ["--primary", "primary"],
   ["--primary-foreground", "on-primary"],
-  ["--secondary", "secondary-container"],
-  ["--secondary-foreground", "on-secondary-container"],
-  ["--muted", "surface-container-highest"],
+  // A secondary button is a neutral step, not a tinted one.
+  ["--secondary", "surface-container-high"],
+  ["--secondary-foreground", "on-surface"],
+  ["--muted", "surface-container"],
   ["--muted-foreground", "on-surface-variant"],
-  ["--accent", "secondary-container"],
-  ["--accent-foreground", "on-secondary-container"],
+  // The M3 hover state layer.
+  ["--accent", "on-surface", 0.08],
+  ["--accent-foreground", "on-surface"],
   ["--destructive", "error"],
-  ["--border", "outline-variant"],
-  ["--input", "outline"],
-  ["--ring", "primary"],
+  // `outline-variant` is too dark for a hairline.
+  ["--border", "surface-container-highest"],
+  ["--input", "surface-container-highest"],
+  // Focus is grey: the primary is for what is on.
+  ["--ring", "outline"],
   ["--chart-1", "primary-fixed"],
   ["--chart-2", "secondary-fixed"],
   ["--chart-3", "tertiary-fixed"],
   ["--chart-4", "primary-fixed-dim"],
   ["--chart-5", "secondary-fixed-dim"],
   ["--sidebar", "surface-container-low"],
-  ["--sidebar-foreground", "on-surface"],
+  ["--sidebar-foreground", "on-surface-variant"],
   ["--sidebar-primary", "primary"],
   ["--sidebar-primary-foreground", "on-primary"],
-  ["--sidebar-accent", "secondary-container"],
-  ["--sidebar-accent-foreground", "on-secondary-container"],
-  ["--sidebar-border", "outline-variant"],
-  ["--sidebar-ring", "primary"],
-] as const;
+  // The M3 pressed state layer: the current item stays visibly held.
+  ["--sidebar-accent", "on-surface", 0.12],
+  ["--sidebar-accent-foreground", "on-surface"],
+  ["--sidebar-border", "surface-container-highest"],
+  ["--sidebar-ring", "outline"],
+] as const satisfies readonly ShadcnMappingRow[];
 
 // Distributes over the union of CSS variable names, stripping each `--`.
 type StripDashes<T extends string> = T extends `--${infer Bare}` ? Bare : never;
@@ -112,7 +138,7 @@ function round(n: number) {
   return String(Number(n.toFixed(3)));
 }
 
-function argbToOklch(argb: number) {
+function argbToOklch(argb: number, opacity?: number) {
   const r = srgbToLinear(((argb >> 16) & 0xff) / 255);
   const g = srgbToLinear(((argb >> 8) & 0xff) / 255);
   const b = srgbToLinear((argb & 0xff) / 255);
@@ -132,7 +158,12 @@ function argbToOklch(argb: number) {
       ? 0
       : ((Math.atan2(bb, a) * 180) / Math.PI + 360) % 360;
 
-  return `oklch(${round(lightness)} ${round(chroma)} ${round(hue)})`;
+  const channels = `${round(lightness)} ${round(chroma)} ${round(hue)}`;
+
+  // `/ 8%`, the way shadcn's own themes spell a translucent color.
+  return opacity === undefined
+    ? `oklch(${channels})`
+    : `oklch(${channels} / ${round(opacity * 100)}%)`;
 }
 
 // ─── Exporter ────────────────────────────────────────────────────────────
@@ -141,17 +172,30 @@ function argbToOklch(argb: number) {
 // The mapping spells M3 tokens kebab-case (the CSS spelling); the merged
 // colors key them camelCase. This is the one place that bridges the two.
 function toShadcnVars(mergedColors: Record<string, number>) {
-  const entries = SHADCN_MAPPING.map(([cssVar, m3Token]) => {
-    const argb = mergedColors[camelCase(m3Token)];
-    if (argb === undefined) {
-      throw new Error(
-        `M3 token '${m3Token}' is missing from the scheme, needed by '${cssVar}'. This is likely a bug in the implementation.`,
-      );
-    }
-    return [cssVar.slice(2), argbToOklch(argb)];
+  const entries = SHADCN_MAPPING.map((row: ShadcnMappingRow) => {
+    const [cssVar, , opacity] = row;
+
+    return [
+      cssVar.slice(2),
+      argbToOklch(tokenArgb(mergedColors, row), opacity),
+    ];
   });
 
   return Object.fromEntries(entries) as Record<ShadcnVarName, string>;
+}
+
+// One mode's color for a mapping row's M3 token, as the merged colors key it.
+function tokenArgb(
+  mergedColors: Record<string, number>,
+  [cssVar, m3Token]: ShadcnMappingRow,
+) {
+  const argb = mergedColors[camelCase(m3Token)];
+  if (argb === undefined) {
+    throw new Error(
+      `M3 token '${m3Token}' is missing from the scheme, needed by '${cssVar}'. This is likely a bug in the implementation.`,
+    );
+  }
+  return argb;
 }
 
 // shadcn's variables pointing at the `--{prefix}-sys-color-*` custom
@@ -159,25 +203,36 @@ function toShadcnVars(mergedColors: Record<string, number>) {
 // spelled; both renderings below read it, so the CSS block and the registry
 // item cannot disagree about what points where.
 //
-// `fallbacks`, when given, goes inside the `var()` as the second argument —
-// what the property resolves to where nothing declares the M3 custom
-// properties. Keyed the same way, so one mode's concrete colors drop straight
-// in.
+// `fallbackColors`, one mode's merged colors when given, puts the token's own
+// color inside the `var()` as the second argument — what the property resolves
+// to where nothing declares the M3 custom properties. The token's, opaque: a
+// state layer applies its opacity around the `var()`, fallback included.
 function toShadcnAliasVars(
   prefix: string,
-  fallbacks?: Record<ShadcnVarName, string>,
+  fallbackColors?: Record<string, number>,
 ) {
-  const entries = SHADCN_MAPPING.map(([cssVar, m3Token]) => {
+  const entries = SHADCN_MAPPING.map((row: ShadcnMappingRow) => {
+    const [cssVar, m3Token, opacity] = row;
     const bare = cssVar.slice(2) as ShadcnVarName;
     const property = `--${prefix}-sys-color-${m3Token}`;
+    const reference = fallbackColors
+      ? `var(${property}, ${argbToOklch(tokenArgb(fallbackColors, row))})`
+      : `var(${property})`;
 
     return [
       bare,
-      fallbacks ? `var(${property}, ${fallbacks[bare]})` : `var(${property})`,
+      opacity === undefined ? reference : stateLayer(reference, opacity),
     ];
   });
 
   return Object.fromEntries(entries) as Record<ShadcnVarName, string>;
+}
+
+// A state layer over a `var()`: the token, translucent at `opacity`. Mixing
+// with `transparent` in sRGB is the token at that alpha -- what `toShadcn()`
+// spells `oklch(... / 8%)` -- and keeps the value following `<Mtb>`.
+function stateLayer(reference: string, opacity: number) {
+  return `color-mix(in srgb, ${reference} ${round(opacity * 100)}%, transparent)`;
 }
 
 /**
@@ -239,13 +294,16 @@ export function buildShadcnRegistryItem(
   ctx: BuilderContext,
   { fallback = false }: ShadcnRegistryItemOptions = {},
 ): ShadcnRegistryItem {
-  const concrete = fallback ? buildShadcn(ctx) : undefined;
+  const colors = {
+    light: ctx.mergedColorsLight,
+    dark: ctx.mergedColorsDark,
+  };
 
   // Called once per mode rather than spread from one object: each mode needs
   // its own fallbacks, and a fresh object per call also keeps a caller's
   // mutation of one mode out of the other.
   const vars = (mode: keyof ShadcnTheme) =>
-    toShadcnAliasVars(ctx.prefix, concrete?.[mode]);
+    toShadcnAliasVars(ctx.prefix, fallback ? colors[mode] : undefined);
 
   return {
     $schema: "https://ui.shadcn.com/schema/registry-item.json",

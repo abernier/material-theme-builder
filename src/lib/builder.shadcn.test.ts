@@ -84,9 +84,13 @@ describe("builder › toShadcn()", () => {
     const { light, dark } = builder(SOURCE).toShadcn();
 
     for (const value of [...Object.values(light), ...Object.values(dark)]) {
-      expect(value).toMatch(
+      // A state layer carries an alpha, `/ 8%`; the channels are the same.
+      const [channels, alpha] = value.split(" / ");
+
+      expect(`${channels}${alpha ? ")" : ""}`).toMatch(
         /^oklch\(-?\d+(\.\d+)? -?\d+(\.\d+)? -?\d+(\.\d+)?\)$/,
       );
+      if (alpha) expect(alpha).toMatch(/^\d+(\.\d+)?%\)$/);
       expect(oklch(parse(value))).toBeDefined();
     }
   });
@@ -99,6 +103,19 @@ describe("builder › toShadcn()", () => {
     expect(hexOf(light["primary-foreground"])).toBe("#ffffff");
     expect(hexOf(light.background)).toBe("#fdf7ff");
     expect(hexOf(light.destructive)).toBe("#ba1a1a");
+  });
+
+  it("should emit the state layers as on-surface at the M3 opacities", () => {
+    // `accent` is the hover state layer (8%), `sidebar-accent` the pressed one
+    // (12%): the same color as the text they sit under, translucent.
+    const { light, dark } = builder(SOURCE).toShadcn();
+
+    for (const mode of [light, dark]) {
+      const onSurface = mode.foreground.slice(0, -1);
+
+      expect(mode.accent).toBe(`${onSurface} / 8%)`);
+      expect(mode["sidebar-accent"]).toBe(`${onSurface} / 12%)`);
+    }
   });
 
   it("should emit different values for light and dark", () => {
@@ -180,6 +197,17 @@ describe("builder › toShadcnAliases()", () => {
 
     expect(css).toContain("--background: var(--md-sys-color-surface);");
     expect(css).not.toMatch(/oklch|#[0-9a-f]{6}/i);
+  });
+
+  it("should lay the state layers over the M3 property, still following it", () => {
+    const css = builder(SOURCE).toShadcnAliases();
+
+    expect(css).toContain(
+      "--accent: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);",
+    );
+    expect(css).toContain(
+      "--sidebar-accent: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);",
+    );
   });
 
   it("should respect the prefix option", () => {
@@ -289,8 +317,10 @@ describe("builder › toShadcnRegistryItem()", () => {
 });
 
 describe("builder › toShadcnRegistryItem({ fallback: true })", () => {
-  // The `, oklch(...)` tail, as the fallback variant appends it.
-  const FALLBACK_TAIL = /, oklch\([^)]*\)\)$/;
+  // The `, oklch(...)` the fallback variant adds as the `var()`'s second
+  // argument -- at the end of the value, or inside a state layer's
+  // `color-mix()`.
+  const FALLBACK_TAIL = /, (oklch\([^)]*\))\)/;
 
   it("should be off by default", () => {
     // What keeps the published `registry-item.json` colorless: it is generated
@@ -319,7 +349,9 @@ describe("builder › toShadcnRegistryItem({ fallback: true })", () => {
 
   it("should fall back to exactly what toShadcn() says", () => {
     // The two exporters cannot disagree about the color a variable takes when
-    // no `<Mtb>` is mounted.
+    // no `<Mtb>` is mounted. A state layer falls back to its token, opaque --
+    // the opacity it carries in `toShadcn()` is applied by the `color-mix()`
+    // around the `var()`.
     const theme = builder(SOURCE, { scheme: "expressive", contrast: 0.5 });
     const concrete = theme.toShadcn();
     const { cssVars } = theme.toShadcnRegistryItem({ fallback: true });
@@ -332,8 +364,8 @@ describe("builder › toShadcnRegistryItem({ fallback: true })", () => {
 
     for (const mode of ["light", "dark"] as const) {
       for (const name of names) {
-        expect(FALLBACK_TAIL.exec(cssVars[mode][name])?.[0]).toBe(
-          `, ${concrete[mode][name]})`,
+        expect(FALLBACK_TAIL.exec(cssVars[mode][name])?.[1]).toBe(
+          concrete[mode][name].replace(/ \/ [\d.]+%\)$/, ")"),
         );
       }
     }
