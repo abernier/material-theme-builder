@@ -347,7 +347,7 @@ three shadcn's `@theme inline` wins, and the utility goes through the mapping
 above:
 
 ```
-bg-secondary → --color-secondary → var(--secondary) → var(--md-sys-color-secondary-container)
+bg-secondary → --color-secondary → var(--secondary) → var(--md-sys-color-surface-container-high)
 ```
 
 Without shadcn it is one hop shorter, and lands on the role of the same name:
@@ -393,33 +393,37 @@ rather than on order — which is what lets the `@import` sit with your others.
   --foreground: var(--md-sys-color-on-surface);
   --card: var(--md-sys-color-surface-container-low);
   --card-foreground: var(--md-sys-color-on-surface);
-  --popover: var(--md-sys-color-surface-container-high);
+  --popover: var(--md-sys-color-surface-container-low);
   --popover-foreground: var(--md-sys-color-on-surface);
   --primary: var(--md-sys-color-primary);
   --primary-foreground: var(--md-sys-color-on-primary);
-  --secondary: var(--md-sys-color-secondary-container);
-  --secondary-foreground: var(--md-sys-color-on-secondary-container);
-  --muted: var(--md-sys-color-surface-container-highest);
+  --secondary: var(--md-sys-color-surface-container-high);
+  --secondary-foreground: var(--md-sys-color-on-surface);
+  --muted: var(--md-sys-color-surface-container);
   --muted-foreground: var(--md-sys-color-on-surface-variant);
-  --accent: var(--md-sys-color-secondary-container);
-  --accent-foreground: var(--md-sys-color-on-secondary-container);
+  --accent: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+  --accent-foreground: var(--md-sys-color-on-surface);
   --destructive: var(--md-sys-color-error);
-  --border: var(--md-sys-color-outline-variant);
-  --input: var(--md-sys-color-outline);
-  --ring: var(--md-sys-color-primary);
+  --border: var(--md-sys-color-surface-container-highest);
+  --input: var(--md-sys-color-surface-container-highest);
+  --ring: var(--md-sys-color-outline);
   --chart-1: var(--md-sys-color-primary-fixed);
   --chart-2: var(--md-sys-color-secondary-fixed);
   --chart-3: var(--md-sys-color-tertiary-fixed);
   --chart-4: var(--md-sys-color-primary-fixed-dim);
   --chart-5: var(--md-sys-color-secondary-fixed-dim);
   --sidebar: var(--md-sys-color-surface-container-low);
-  --sidebar-foreground: var(--md-sys-color-on-surface);
+  --sidebar-foreground: var(--md-sys-color-on-surface-variant);
   --sidebar-primary: var(--md-sys-color-primary);
   --sidebar-primary-foreground: var(--md-sys-color-on-primary);
-  --sidebar-accent: var(--md-sys-color-secondary-container);
-  --sidebar-accent-foreground: var(--md-sys-color-on-secondary-container);
-  --sidebar-border: var(--md-sys-color-outline-variant);
-  --sidebar-ring: var(--md-sys-color-primary);
+  --sidebar-accent: color-mix(
+    in srgb,
+    var(--md-sys-color-on-surface) 12%,
+    transparent
+  );
+  --sidebar-accent-foreground: var(--md-sys-color-on-surface);
+  --sidebar-border: var(--md-sys-color-surface-container-highest);
+  --sidebar-ring: var(--md-sys-color-outline);
 }
 ```
 
